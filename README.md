@@ -3,7 +3,7 @@
 Code accompanying our work on the computational discovery of **ferroelectric
 nematic (N<sub>F</sub>)** molecules. The pipeline generates a database of
 candidate molecules with a variational autoencoder (VAE) and uses graph
-neural-network **classifier** and **predictor** models — in conjunction — to
+neural-network **classifier** and **predictor** models
 identify likely N<sub>F</sub> molecules and predict their N<sub>F</sub>
 transition temperature.
 
