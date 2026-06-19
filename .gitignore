@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Experiment outputs / trained artifacts (download models from HuggingFace)
+runs/
+models/
+predictions/
+mols/
+*.pth
+*.pt
+*.pkl
+*.pk1
+
+# Generated data (keep the example *.xlsx that ship with the repo)
+data/pdfs/
+data/classifier_data/
+
+# OS
+.DS_Store
+Thumbs.db
