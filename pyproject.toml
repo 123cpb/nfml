@@ -19,3 +19,12 @@ dev = ["pytest", "optuna"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nfml*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "parity: replays published predictions through the ported code; needs the reference run archive (see tests/conftest.py)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
