@@ -7,6 +7,7 @@ pipeline.
 """
 
 import logging
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -17,6 +18,43 @@ from xgboost import XGBClassifier, XGBRegressor
 from nfml.models.config import XGBoostConfig
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _legacy_module_aliases():
+    """Make bundles saved under the old ``lcdl`` package name unpicklable here.
+
+    ``save`` pickles the whole wrapper object, so a ``model.joblib`` written
+    before the rename records ``lcdl.models.xgboost`` / ``lcdl.models.config``
+    as the class paths. Unpickling resolves those by importing them, which
+    fails in this package. Alias them onto their ``nfml`` equivalents for the
+    duration of the load only — the classes are the same code, so the restored
+    object is identical.
+
+    Aliases already present in ``sys.modules`` (i.e. a real ``lcdl`` install)
+    are left untouched.
+    """
+    import sys
+
+    import nfml
+    import nfml.models
+    import nfml.models.config
+    import nfml.models.xgboost
+
+    aliases = {
+        "lcdl": nfml,
+        "lcdl.models": nfml.models,
+        "lcdl.models.config": nfml.models.config,
+        "lcdl.models.xgboost": nfml.models.xgboost,
+    }
+    injected = [name for name in aliases if name not in sys.modules]
+    for name in injected:
+        sys.modules[name] = aliases[name]
+    try:
+        yield
+    finally:
+        for name in injected:
+            sys.modules.pop(name, None)
 
 
 class XGBoostModel:
@@ -209,6 +247,7 @@ class XGBoostModel:
             Loaded model wrapper.
         """
         path = Path(path)
-        model = joblib.load(path)
+        with _legacy_module_aliases():
+            model = joblib.load(path)
         logger.info("Loaded XGBoost model from %s", path)
         return model
