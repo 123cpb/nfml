@@ -1,0 +1,24 @@
+# vae_nf
+#
+# Reproduces: runs/nf_paper_final/nf_vae
+# Used by both subcommands of scripts/generate_nf.py — the featurisation must
+# match between training and sampling, which is why they share one config.
+#
+# Values not listed here come from scripts/generate_nf.py DEFAULTS.
+
+max_length: 120
+n_trials: 50
+n_splits: 5
+epochs_search: 2000
+epochs_final: 2000
+early_stopping_patience: 50
+cv_split_strategy: kfold
+
+# Sampling. Valid molecules are rare, so lcdl's sampler ran with 10,000,000
+# loops and was stopped by hand. n_loops is finite here and results are
+# checkpointed every flush_every iterations, so a long run can be interrupted
+# without losing work.
+n_samples: 1000
+n_loops: 1000
+flush_every: 50
+output_name: vae_generated_nf
