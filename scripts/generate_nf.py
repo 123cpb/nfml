@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Train a VAE on the NF database, or sample molecules from a trained one.
 
-Replaces lcdl's ``VAE_NF_generator.py`` (train) and ``VAE_NF_sampler.py``
-(sample) with one entry point and two subcommands. Both halves need exactly
-the same featurisation, and keeping them together is what stops the two
-drifting apart.
+Training and sampling are two subcommands of one entry point because they
+need exactly the same featurisation. Splitting them across separate scripts
+lets the two drift apart, which produces silent shape mismatches rather than
+errors.
 
 Usage
 -----
@@ -178,9 +178,8 @@ def cmd_sample(cfg: Dict[str, Any], args: argparse.Namespace) -> None:
 
     f = featurise(cfg)
 
-    # Load through the bundle API so weights and config cannot drift apart —
-    # lcdl's sampler did a raw torch.load alongside a separate
-    # VAEConfig.from_json, which allowed exactly that.
+    # Load through the bundle API so weights and config cannot drift apart. A
+    # raw torch.load paired with a separately-read config allows exactly that.
     logger.info("Loading VAE bundle from %s", args.bundle)
     bundle = load_model_bundle(str(args.bundle), device=str(device))
     vae, config = bundle["model"], bundle["config"]

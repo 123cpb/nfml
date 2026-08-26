@@ -1,9 +1,9 @@
 """Import-hygiene guards.
 
-These are the regression tests that stop the analysis/plotting layer creeping
-back into the core. In lcdl, ``import lcdl`` eagerly pulled in matplotlib, PIL
-and all five analysis modules — even for pure-XGBoost work — because
-``lcdl/__init__.py`` imported every subpackage at module level.
+These are the regression tests that stop a plotting or analysis layer creeping
+back into the core. An eager ``__init__.py`` that imports every subpackage drags
+matplotlib and PIL into any import of the package — including pure-XGBoost work
+that needs neither — so the root package resolves subpackages lazily instead.
 
 Each check runs in a **subprocess**. By the time pytest reaches this file its
 own ``sys.modules`` is polluted by every other test, so an in-process
@@ -112,9 +112,8 @@ class TestWorkflowImportStructure:
     def test_workflow_has_no_top_level_package_imports(self):
         """workflow.py keeps every nfml import function-local.
 
-        lcdl relied on this to avoid a circular-import knot, and the port
-        preserved it. A stray top-level import would not fail loudly, so it
-        needs asserting.
+        This avoids a circular-import knot. A stray top-level import would
+        not fail loudly, so it needs asserting.
         """
         source = (REPO_ROOT / "nfml" / "train" / "workflow.py").read_text()
         offenders = [
@@ -127,11 +126,12 @@ class TestWorkflowImportStructure:
 
 
 class TestNoRemovedCode:
-    def test_no_lcdl_references_in_code(self):
-        """No stale references to the predecessor package outside comments.
+    def test_no_legacy_package_references(self):
+        """No stale references to the pre-rename package name in code.
 
-        The one intentional exception is models/xgboost.py, which aliases
-        lcdl.models.* while unpickling bundles saved before the rename.
+        models/xgboost.py is the one intentional exception: it aliases the old
+        module path while unpickling bundles saved before the rename, so the
+        string there is load-bearing rather than a leftover.
         """
         offenders = []
         for path in (REPO_ROOT / "nfml").rglob("*.py"):
@@ -143,7 +143,7 @@ class TestNoRemovedCode:
                     continue
                 if "lcdl" in stripped:
                     offenders.append(f"{path.relative_to(REPO_ROOT)}:{i}")
-        assert not offenders, f"lcdl references: {offenders}"
+        assert not offenders, f"legacy package references: {offenders}"
 
     def test_mlp_is_gone(self):
         """No MLP model family survives.

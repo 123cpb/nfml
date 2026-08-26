@@ -13,8 +13,7 @@ from nfml.train.engine import compute_class_weight, make_weighted_bce_loss
 from nfml.train.kfold import _EarlyStopping, compute_epochs_from_stopped, train_kfold
 
 # train_kfold operates on PyG Data objects, so these tests build small graph
-# datasets from real SMILES. lcdl drove the same assertions through MLPModel
-# and flat fingerprint arrays; that path no longer exists.
+# datasets from real SMILES rather than random feature matrices.
 _SMILES_POOL = [
     "CCO", "CCN", "CCC", "CCCC", "CCCCC", "CCOC", "CCSC", "CCCl",
     "c1ccccc1", "c1ccccc1C", "c1ccccc1O", "c1ccccc1N",

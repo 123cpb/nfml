@@ -12,12 +12,10 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 # Reference training runs from the published NF work. Not shipped with the
-# repo — they are ~25 GB — so tests that need them skip when absent rather
-# than failing. Point NFML_REFERENCE_RUNS elsewhere to relocate them.
-DEFAULT_REFERENCE_RUNS = (
-    "/mnt/c/Users/orang/OneDrive - University of Leeds/"
-    "research_computational/lcdl/runs/nf_paper_final"
-)
+# repo — they are ~25 GB — so tests needing them skip when absent rather than
+# failing. Defaults to runs/nf_paper_final under the repo; set
+# NFML_REFERENCE_RUNS to point at an archive held elsewhere.
+DEFAULT_REFERENCE_RUNS = REPO_ROOT / "runs" / "nf_paper_final"
 
 REFERENCE_RUNS = Path(os.environ.get("NFML_REFERENCE_RUNS", DEFAULT_REFERENCE_RUNS))
 

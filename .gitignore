@@ -1,4 +1,4 @@
-# Outputs — the lcdl mistake
+# Outputs — never version-control run artifacts
 runs/
 figures/
 predictions/

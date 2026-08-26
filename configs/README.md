@@ -63,11 +63,10 @@ reruns its paper counterpart faithfully:
 
 ## A note on `stratify_split`
 
-lcdl carried six scripts suffixed `_no_stratify` which passed
-`stratify_split=False` explicitly. That is the library default, so those scripts
-behaved identically to their unsuffixed siblings apart from the trial count. The
-name is misleading and is not carried over: no config sets `stratify_split`, and
-every published run used `false`.
+`stratify_split` is `false` for every published run, which is also
+`run_full_workflow`'s own default — so no config sets it. Some earlier training
+scripts passed `stratify_split=False` explicitly and were named for it, but that
+was a no-op against the default; the distinction is not carried over.
 
 ## Overrides
 

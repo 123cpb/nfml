@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Train an NF (ferroelectric nematic) property model from a config file.
 
-Replaces the 34 near-identical training scripts in lcdl's ``scripts/NFDB/``,
-which differed from one another only in a handful of constants. Those
-constants now live in ``configs/*.yaml``.
+Every published result came from one config file. Rather than a script per
+architecture-task-split combination, the parameters that vary live in
+``configs/*.yaml`` and the shared pipeline lives here, once.
 
 Handles both model families:
 
@@ -53,9 +53,8 @@ DEFAULTS: Dict[str, Any] = {
     "n_ensemble": 30,
     "class_weight": None,
     "dropna_target": False,
-    # Matches nfml.train.workflow.run_full_workflow's own default. Every
-    # published NF run used False; the six lcdl scripts named "_no_stratify"
-    # passed it explicitly, which was a no-op.
+    # Matches nfml.train.workflow.run_full_workflow's own default, and every
+    # published NF run. Changing it silently alters every config's behaviour.
     "stratify_split": False,
     "output_dir": None,
     "loss": None,

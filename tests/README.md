@@ -23,8 +23,8 @@ pytest tests/ -q -rs           # show why anything skipped
 | `test_parity.py` | replay of published predictions |
 
 `test_vae.py`, `test_import_hygiene.py`, `test_configs.py`,
-`test_bundle_roundtrip.py` and `test_parity.py` are new — the rest were ported
-from lcdl.
+`test_bundle_roundtrip.py` and `test_parity.py` cover behaviour that had no
+tests before.
 
 ## Reference runs
 

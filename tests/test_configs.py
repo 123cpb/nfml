@@ -1,10 +1,9 @@
 """Guards on configs/*.yaml.
 
-Stage 3 generated these from each published run's ``training_metadata.json``
-rather than from lcdl's script constants, because the constants had drifted
-away from the runs they supposedly produced. That check should not have been a
-one-off: these tests re-verify the correspondence whenever the reference runs
-are available.
+Each config is generated from its published run's ``training_metadata.json``,
+which is the authoritative record of what was executed. These tests re-verify
+that correspondence whenever the reference runs are available, so a config
+cannot quietly stop reproducing the run it names.
 """
 import json
 
@@ -116,9 +115,8 @@ class TestConfigValidation:
     def test_stratify_split_defaults_false(self):
         """Every published run used stratify_split=False.
 
-        lcdl's six '_no_stratify' scripts passed it explicitly, which was a
-        no-op against the library default. Flipping this default would
-        silently change every config's behaviour.
+        No config sets it, so flipping this default would silently change
+        every config's behaviour.
         """
         assert DEFAULTS["stratify_split"] is False
 

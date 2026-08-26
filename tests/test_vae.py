@@ -1,7 +1,8 @@
 """Tests for the VAE: featurisation, training steps, k-fold, and bundles.
 
-lcdl had no VAE tests at all — ``grep -rl "vae" tests/`` returned nothing —
-despite generation being half of this package's remit. This is new coverage.
+Generation is half of this package's remit, so the VAE path is covered here
+end to end: featurisation shapes, the loss, a training step, k-fold, and the
+bundle round-trip.
 """
 import numpy as np
 import pandas as pd
@@ -71,8 +72,8 @@ class TestVaeFeaturise:
     def test_return_contract(self, featurised):
         """Returns (data_list, row_dim, col_dim, out_dim, atom_labels).
 
-        Order matters: lcdl's own sampler script unpacked this, and getting it
-        wrong produces a silent shape mismatch rather than an error.
+        Order matters: callers unpack this positionally, and getting it wrong
+        produces a silent shape mismatch rather than an error.
         """
         assert len(featurised["data_list"]) == len(SMILES)
         for key in ("row_dim", "col_dim", "out_dim"):
@@ -96,7 +97,7 @@ class TestVaeFeaturise:
         assert 0 in labels
 
     def test_no_torch_geometric_import(self):
-        """The VAE half must not pull in torch_geometric (clean_lcdl.md 6.5)."""
+        """The VAE half must not pull in torch_geometric."""
         import ast
 
         import nfml.data.vae_featurisation as mod
@@ -226,9 +227,9 @@ class TestVaeKfold:
 class TestVaeBundle:
     """Round-trip through the bundle API.
 
-    lcdl's sampler bypassed this entirely (raw torch.load plus a separate
-    VAEConfig.from_json), so load_model_bundle had no VAEConfig branch and
-    could not load a VAE at all. Stage 2 added one; this pins it down.
+    VAE bundles are easy to load by hand (raw torch.load plus a separately
+    read config) and thereby let weights and config drift apart. These pin down
+    the VAEConfig branch of load_model_bundle that makes that unnecessary.
     """
 
     def test_roundtrip_restores_weights(self, featurised, tmp_path):
