@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nfml"
+version = "2.0.0"
+description = "Machine learning for ferroelectric nematic liquid crystals"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.0", "torch-geometric>=2.0", "rdkit", "pandas", "numpy",
+    "scikit-learn", "tqdm", "tensorboard", "openpyxl",
+    "scikit-fingerprints", "xgboost>=1.7", "joblib", "pyyaml",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "optuna"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nfml*"]

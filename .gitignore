@@ -1,0 +1,46 @@
+# Outputs — the lcdl mistake
+runs/
+figures/
+predictions/
+outputs/
+
+# Data
+*.csv
+*.tsv
+*.xlsx
+*.pkl
+*.pickle
+*.h5
+*.sdf
+
+# Model weights
+*.pt
+*.pth
+*.ckpt
+*.joblib
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+
+# Notebooks / OS / HPC
+.ipynb_checkpoints/
+.DS_Store
+*.out
+*.err
+slurm-*.out
+
+# Credentials
+.env
+*.key
+
+# Build notes — local reference only, never published
+clean_plan.md
+clean_lcdl.md
