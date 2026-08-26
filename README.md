@@ -27,18 +27,28 @@ the PyTorch build matching your CUDA version first (see
 
 ## Data
 
-**The dataset is not included in this repository.** Training needs an Excel file
-at `data/nf_db.xlsx` with a `SMILES` column and phase-transition annotations;
-`nfml.data.process_exp_data` parses the transition strings into the
-`PHASE_PRESENCE` and `TRANS_TEMP` columns the models train on.
+`data/` contains:
 
-Without it, the test suite runs but nothing else will. Put your own dataset at
-that path, or point a config at another location:
+| File | What it is |
+|---|---|
+| `nf_list_shareable.csv` | 816 liquid crystals with literature phase-transition annotations |
+| `Set_A_random_split.xlsx` | candidate molecules with predicted N<sub>F</sub> temperatures, per architecture |
+| `set_B_scaffold_split.xlsx` | candidates with ensemble predictions, uncertainty and applicability-domain flags |
+
+**The full training set used for the published models is not redistributable and
+is not included here.** The configs default to `data/nf_db.xlsx`, which you will
+need to supply. Point them at the shareable list instead with:
 
 ```bash
 python scripts/train_nf.py --config configs/gat_classification_random.yaml \
-    --data-path path/to/your_data.xlsx
+    --data-path data/nf_list_shareable.csv
 ```
+
+Any source works provided it has a `SMILES` column and a phase-transition
+column; `nfml.data.process_exp_data` parses the transition strings into the
+`PHASE_PRESENCE` and `TRANS_TEMP` columns the models train on. Models trained on
+the shareable list will not reproduce the published numbers exactly, since it is
+a smaller set.
 
 ## Usage
 

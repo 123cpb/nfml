@@ -176,7 +176,8 @@ def process_exp_data(
     Parameters
     ----------
     file_path : Path
-        Path to the Excel file containing experimental data.
+        Path to the data file. ``.csv`` and ``.tsv`` are read as delimited
+        text; anything else is read as a spreadsheet.
     prop_col : str, optional
         Column name for an additional molecular property.
     transition : str, optional
@@ -191,7 +192,13 @@ def process_exp_data(
         Processed DataFrame with columns: SMILES, LENGTH, TRANS_TEMP,
         RDKIT_MOL, PHASE_PRESENCE, PROP.
     """
-    df = pd.read_excel(file_path)
+    suffix = Path(file_path).suffix.lower()
+    if suffix == ".csv":
+        df = pd.read_csv(file_path)
+    elif suffix == ".tsv":
+        df = pd.read_csv(file_path, sep="\t")
+    else:
+        df = pd.read_excel(file_path)
     df = df.dropna(subset=["SMILES"])
 
     # create smiles, temps and props series

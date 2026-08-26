@@ -4,7 +4,7 @@ figures/
 predictions/
 outputs/
 
-# Data
+# Data — nothing by default
 *.csv
 *.tsv
 *.xlsx
@@ -12,6 +12,16 @@ outputs/
 *.pickle
 *.h5
 *.sdf
+
+# Datasets cleared for distribution, allowed back in by name. Adding a file
+# here is the only way data reaches the public repository.
+!data/nf_list_shareable.csv
+!data/Set_A_random_split.xlsx
+!data/set_B_scaffold_split.xlsx
+
+# Not for distribution. Listed after the exceptions above so that it wins:
+# git applies the last matching pattern, so no exception can expose this.
+data/nf_db.xlsx
 
 # Model weights
 *.pt
