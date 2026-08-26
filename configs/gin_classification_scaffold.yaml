@@ -1,0 +1,14 @@
+# gin_classification_scaffold
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_GIN_classification_scaffold_2026-04-01_03-36-01
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: GINModel
+task_type: classification
+target_col: PHASE_PRESENCE
+loss: BCELoss
+split_strategy: scaffold
+cv_split_strategy: scaffold
+early_stopping_metric: val_auroc
+n_trials: 100

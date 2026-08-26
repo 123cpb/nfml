@@ -1,0 +1,15 @@
+# gg_regression_random
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_GatedGraph_regression_random_2026-04-01_03-13-48
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: GatedGraphModel
+task_type: regression
+target_col: TRANS_TEMP
+dropna_target: true
+loss: MSELoss
+split_strategy: random
+cv_split_strategy: repeated_kfold
+early_stopping_metric: val_loss
+n_trials: 100

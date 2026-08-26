@@ -1,0 +1,14 @@
+# gat2_classification_scaffold
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_Enhanced_classification_scaffold_2026-03-31_21-17-06
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: EnhancedModel
+task_type: classification
+target_col: PHASE_PRESENCE
+loss: BCELoss
+split_strategy: scaffold
+cv_split_strategy: scaffold
+early_stopping_metric: val_auroc
+n_trials: 100

@@ -1,0 +1,46 @@
+# xgb_regression_scaffold
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_XGBoost_ensemble_regression_scaffold_2026-04-07_17-58-38
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: XGBoost
+task_type: regression
+target_col: TRANS_TEMP
+dropna_target: true
+split_strategy: scaffold
+cv_split_strategy: scaffold
+n_trials: 100
+top_n: 5
+fp_size: 2048
+early_stopping_rounds: 50
+use_3d: true
+candidate_fp_types:
+  - atom_pair
+  - autocorr
+  - ecfp
+  - erg
+  - estate
+  - ghose_crippen
+  - klekota_roth
+  - laggner
+  - layered
+  - lingo
+  - maccs
+  - map
+  - mordred
+  - mqns
+  - pattern
+  - pubchem
+  - rdkit
+  - topological_torsion
+  - atom_pair_3d
+  - autocorr_3d
+  - e3fp_3d
+  - getaway_3d
+  - mordred_3d
+  - morse_3d
+  - rdf_3d
+  - usr_3d
+  - usrcat_3d
+  - whim_3d

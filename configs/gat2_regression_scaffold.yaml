@@ -1,0 +1,15 @@
+# gat2_regression_scaffold
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_Enhanced_regression_scaffold_2026-04-02_17-09-31_no_strat
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: EnhancedModel
+task_type: regression
+target_col: TRANS_TEMP
+dropna_target: true
+loss: MSELoss
+split_strategy: scaffold
+cv_split_strategy: scaffold
+early_stopping_metric: val_loss
+n_trials: 200

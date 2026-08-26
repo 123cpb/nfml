@@ -1,0 +1,30 @@
+# xgb_classification_random
+#
+# Reproduces: runs/nf_paper_final/nf_db_NF_XGBoost_ensemble_classification_random_2026-04-01_13-38-13
+# Values not listed here come from scripts/train_nf.py DEFAULTS,
+# which hold the constants shared by every published NF run.
+
+model: XGBoost
+task_type: classification
+target_col: PHASE_PRESENCE
+split_strategy: random
+cv_split_strategy: stratified
+n_trials: 100
+class_weight: balanced
+top_n: 5
+fp_size: 2048
+early_stopping_rounds: 50
+use_3d: true
+candidate_fp_types:
+  - layered
+  - autocorr
+  - ecfp
+  - maccs
+  - atom_pair
+  - topological_torsion
+  - rdkit
+  - mordred
+  - map
+  - estate
+  - mordred_3d
+  - e3fp_3d
