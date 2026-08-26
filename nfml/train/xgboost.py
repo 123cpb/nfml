@@ -1,6 +1,6 @@
 """XGBoost training routines: k-fold CV, Optuna search, and final training.
 
-Mirrors the structure of the MLP training routines but uses XGBoost's
+Mirrors the structure of the GNN training routines but uses XGBoost's
 native training API instead of PyTorch's epoch-based training loop.
 Fingerprint type is included as a categorical hyperparameter in the
 Optuna search for joint fingerprint-hyperparameter optimisation.
