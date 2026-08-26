@@ -40,7 +40,6 @@ __all__ = [
     "WorkflowResult",
     "run_full_workflow",
     "run_full_vae_workflow",
-    "run_full_xgboost_workflow",
     # XGBoost training
     "train_xgboost_kfold",
     "train_xgboost_final_model",
@@ -49,6 +48,7 @@ __all__ = [
     "run_xgboost_study",
     "xgboost_best_params_to_config",
     "train_xgboost_fingerprint_ensemble",
+    "run_xgboost_ensemble_workflow",
 ]
 
 # Lazy imports for optional Optuna dependency
@@ -58,14 +58,13 @@ _OPTUNA_NAMES = {
 
 _WORKFLOW_NAMES = {
     "WorkflowResult", "run_full_workflow", "run_full_vae_workflow",
-    "run_full_xgboost_workflow",
 }
 
 _XGBOOST_NAMES = {
     "train_xgboost_kfold", "train_xgboost_final_model",
     "evaluate_xgboost_holdout", "create_xgboost_objective",
     "run_xgboost_study", "xgboost_best_params_to_config",
-    "train_xgboost_fingerprint_ensemble",
+    "train_xgboost_fingerprint_ensemble", "run_xgboost_ensemble_workflow",
 }
 
 

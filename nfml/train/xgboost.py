@@ -1194,3 +1194,347 @@ def train_xgboost_fingerprint_ensemble(
     )
 
     return ensemble_members
+
+
+# ---------------------------------------------------------------------------
+# Per-fingerprint tuned ensemble workflow
+# ---------------------------------------------------------------------------
+
+
+def _ensemble_summary(per_model_metrics: List[Dict[str, float]]) -> Dict[str, float]:
+    """Mean and standard deviation of each metric across ensemble members."""
+    summary: Dict[str, float] = {}
+    if not per_model_metrics:
+        return summary
+    for key in per_model_metrics[0]:
+        vals = [m[key] for m in per_model_metrics]
+        summary[f"{key}_mean"] = float(np.mean(vals))
+        summary[f"{key}_std"] = float(np.std(vals))
+    return summary
+
+
+def _jsonable(value: Any) -> Any:
+    """Coerce numpy scalars to Python builtins for json.dump."""
+    if isinstance(value, np.floating):
+        return float(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    return value
+
+
+def run_xgboost_ensemble_workflow(
+    smiles_list: List[str],
+    targets: np.ndarray,
+    task_type: str,
+    candidate_fp_types: List[str],
+    run_dir: Union[str, Path],
+    fp_size: int = 2048,
+    top_n: int = 5,
+    test_ratio: float = 0.1,
+    split_strategy: str = "random",
+    cv_split_strategy: str = "kfold",
+    n_splits: int = 5,
+    n_repeats: int = 1,
+    n_trials: int = 30,
+    early_stopping_rounds: Optional[int] = 50,
+    class_weight: Optional[Union[str, float]] = None,
+    seed: int = 42,
+    use_3d: bool = False,
+    database_source: Optional[str] = None,
+    transition: Optional[str] = None,
+    prop_col: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Run the per-fingerprint tuned XGBoost ensemble workflow end to end.
+
+    Orchestrates: held-out test split -> per-fingerprint Optuna screening of
+    *candidate_fp_types* -> selection of the ``top_n`` best -> one model per
+    selected fingerprint -> per-member and whole-ensemble holdout evaluation
+    -> artifact saving.
+
+    This is the workflow behind the published NF XGBoost results. It differs
+    from a joint hyperparameter/fingerprint search: each fingerprint type gets
+    its own study, and the ensemble is deliberately fingerprint-diverse.
+
+    The test set is split off **before** any training and evaluated once, at
+    the end.
+
+    Parameters
+    ----------
+    smiles_list : list of str
+        SMILES for all molecules. Callers should have already dropped
+        unparseable entries so that splitting stays aligned with the targets.
+    targets : np.ndarray
+        Target array of shape ``(n_samples,)``.
+    task_type : str
+        ``"classification"`` or ``"regression"``.
+    candidate_fp_types : list of str
+        Fingerprint types to screen.
+    run_dir : str or Path
+        Directory to write artifacts into. Created if absent.
+    fp_size : int
+        Fingerprint bit size for the types that take one.
+    top_n : int
+        Number of screened fingerprints to keep as ensemble members.
+    test_ratio : float
+        Fraction held out for the final test evaluation.
+    split_strategy : str
+        ``"random"`` or ``"scaffold"`` for the holdout split.
+    cv_split_strategy : str
+        Cross-validation strategy used inside the screening studies. Callers
+        should pass an already-resolved strategy (see
+        ``nfml.train.workflow._resolve_cv_strategy``).
+    n_splits, n_repeats, n_trials : int
+        Screening budget: folds, repeats, and Optuna trials per fingerprint.
+    early_stopping_rounds : int, optional
+        XGBoost early stopping rounds.
+    class_weight : str, float, or None
+        Class imbalance handling (classification only).
+    seed : int
+        Random seed.
+    use_3d : bool
+        Whether the fingerprints require 3D conformers.
+    database_source, transition, prop_col : str, optional
+        Provenance, recorded in ``training_metadata.json``.
+
+    Returns
+    -------
+    dict
+        Keys: ``ensemble_members``, ``per_member_metrics``,
+        ``ensemble_metrics``, ``run_dir``, ``n_trainval``, ``n_test``.
+    """
+    import json
+    from datetime import datetime
+
+    import torch
+
+    from nfml.data.fingerprints import compute_fingerprints, validate_smiles
+    from nfml.data.splitting import random_split, scaffold_split, stratify_labels
+    from nfml.predict.inference import predict_ensemble
+
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    targets = np.asarray(targets, dtype=np.float32)
+
+    # --- Split off the held-out test set -----------------------------------
+    indices = list(range(len(smiles_list)))
+    train_ratio = 1.0 - test_ratio
+    # Classification stratifies the holdout split on the label; regression
+    # splits without labels, matching the published runs.
+    split_labels = (
+        stratify_labels(targets, task_type)
+        if task_type == "classification"
+        else None
+    )
+
+    splitter = scaffold_split if split_strategy == "scaffold" else random_split
+    split_kwargs = {"ratios": (train_ratio, 0.0, test_ratio), "seed": seed}
+    if split_labels is not None:
+        split_kwargs["labels"] = split_labels
+    if split_strategy == "scaffold":
+        trainval_idx, _, test_idx = splitter(indices, smiles_list, **split_kwargs)
+    else:
+        trainval_idx, _, test_idx = splitter(indices, **split_kwargs)
+
+    trainval_smiles = [smiles_list[i] for i in trainval_idx]
+    test_smiles = [smiles_list[i] for i in test_idx]
+    trainval_targets = targets[trainval_idx]
+    test_targets = targets[test_idx]
+
+    test_valid = np.asarray(validate_smiles(test_smiles), dtype=bool)
+    if not test_valid.all():
+        logger.warning(
+            "Dropping %d test SMILES that fail to parse; evaluating on %d.",
+            int((~test_valid).sum()), int(test_valid.sum()),
+        )
+        test_smiles = [s for s, v in zip(test_smiles, test_valid) if v]
+        test_targets = test_targets[test_valid]
+
+    logger.info(
+        "Data split: train+val=%d, test=%d (ratio=%.2f)",
+        len(trainval_idx), len(test_idx), test_ratio,
+    )
+
+    # --- Screen fingerprints and train the ensemble ------------------------
+    logger.info(
+        "Per-FP Optuna screening: %d candidates, %d trials each, "
+        "%d-fold %s CV%s, keeping top %d",
+        len(candidate_fp_types), n_trials, n_splits, cv_split_strategy,
+        f" x{n_repeats} repeats" if n_repeats > 1 else "", top_n,
+    )
+    ensemble_members = train_xgboost_fingerprint_ensemble(
+        smiles_list=trainval_smiles,
+        targets=trainval_targets,
+        task_type=task_type,
+        fp_types=candidate_fp_types,
+        fp_size=fp_size,
+        n_splits=n_splits,
+        n_repeats=n_repeats,
+        split_strategy=cv_split_strategy,
+        early_stopping_rounds=early_stopping_rounds,
+        class_weight=class_weight,
+        seed=seed,
+        output_dir=run_dir,
+        use_3d=use_3d,
+        per_fp_tuning=True,
+        n_trials=n_trials,
+        top_n=top_n,
+    )
+    logger.info(
+        "Ensemble trained: %d members from %d candidates",
+        len(ensemble_members), len(candidate_fp_types),
+    )
+
+    # --- Evaluate each member on the holdout -------------------------------
+    per_member_metrics: Dict[str, Dict[str, float]] = {}
+    for member in ensemble_members:
+        fp_type = member["fp_type"]
+        fp_dict = compute_fingerprints(
+            test_smiles, fp_type=fp_type, fp_size=fp_size, use_3d=use_3d,
+        )
+        test_fp = np.nan_to_num(fp_dict[fp_type], nan=0.0)
+        per_member_metrics[fp_type] = evaluate_xgboost_holdout(
+            model=member["model"],
+            fingerprints=test_fp,
+            targets=test_targets,
+            task_type=task_type,
+            scaler=member["scaler"],
+        )
+        logger.info("  %s (rank %d): %s", fp_type, member["screening_rank"],
+                    per_member_metrics[fp_type])
+
+    # --- Evaluate the whole ensemble ---------------------------------------
+    device = torch.device("cpu")
+    n_members = len(ensemble_members)
+    ensemble_metrics: Dict[str, Any] = {}
+
+    if task_type == "classification":
+        models_list = [m["model"] for m in ensemble_members]
+        votes, all_preds = predict_ensemble(
+            models=models_list, smiles_list=test_smiles, device=device,
+            task_type=task_type, scaler=None, aggregation="voting",
+            positive_value=1.0, return_all=True,
+        )
+        mean_probs = np.nanmean(all_preds, axis=0).flatten()
+        vote_preds = (votes.flatten() >= np.ceil(n_members / 2)).astype(float)
+        ensemble_metrics["voting"] = classification_metrics(
+            test_targets, vote_preds, y_prob=mean_probs
+        )
+        mean_preds = (mean_probs >= 0.5).astype(float)
+        ensemble_metrics["mean_probability"] = classification_metrics(
+            test_targets, mean_preds, y_prob=mean_probs
+        )
+        primary_preds, probabilities = vote_preds, mean_probs
+    else:
+        models_list = [
+            {"model": m["model"], "scaler": m["scaler"]} for m in ensemble_members
+        ]
+        mean_vals, all_preds = predict_ensemble(
+            models=models_list, smiles_list=test_smiles, device=device,
+            task_type=task_type, aggregation="mean", return_all=True,
+        )
+        ensemble_metrics["mean"] = regression_metrics(
+            test_targets, mean_vals.flatten()
+        )
+        median_vals = predict_ensemble(
+            models=models_list, smiles_list=test_smiles, device=device,
+            task_type=task_type, aggregation="median",
+        )
+        ensemble_metrics["median"] = regression_metrics(
+            test_targets, median_vals.flatten()
+        )
+        ensemble_metrics["mean_uncertainty"] = float(
+            np.mean(np.nanstd(all_preds, axis=0).flatten())
+        )
+        primary_preds, probabilities = mean_vals.flatten(), None
+
+    logger.info("Ensemble metrics: %s", ensemble_metrics)
+
+    # --- Save artifacts ----------------------------------------------------
+    fp_order = [m["fp_type"] for m in ensemble_members]
+
+    test_pred_data: Dict[str, Any] = {
+        "task_type": task_type,
+        "n_samples": len(test_targets),
+        "actuals": test_targets.tolist(),
+        "predictions": primary_preds.tolist(),
+        "smiles": test_smiles,
+        "per_member_predictions": all_preds.squeeze(-1).tolist(),
+    }
+    if probabilities is not None:
+        test_pred_data["probabilities"] = probabilities.tolist()
+
+    per_model_metrics_list = [
+        {f"test_{k}": float(v) for k, v in per_member_metrics[fp].items()}
+        for fp in fp_order
+    ]
+
+    artifacts = {
+        "test_predictions.json": test_pred_data,
+        "ensemble_test_metrics.json": {
+            **{
+                k: ({kk: float(vv) for kk, vv in v.items()}
+                    if isinstance(v, dict) else v)
+                for k, v in ensemble_metrics.items()
+            },
+            "per_member": {
+                fp: {k: float(v) for k, v in m.items()}
+                for fp, m in per_member_metrics.items()
+            },
+            "n_members": n_members,
+            "ensemble_fp_types": fp_order,
+        },
+        "per_model_metrics.json": per_model_metrics_list,
+        "ensemble_summary.json": _ensemble_summary(per_model_metrics_list),
+        "best_params.json": {
+            m["fp_type"]: {k: _jsonable(v) for k, v in m["best_params"].items()}
+            for m in ensemble_members
+        },
+        "screening_results.json": {
+            m["fp_type"]: {
+                "rank": m["screening_rank"],
+                "screening_metric": m["screening_metric"],
+                "best_params": {
+                    k: _jsonable(v) for k, v in m["best_params"].items()
+                },
+            }
+            for m in ensemble_members
+        },
+        "training_smiles.json": trainval_smiles,
+        "training_metadata.json": {
+            "workflow": "xgboost_per_fp_tuned_ensemble",
+            "task_type": task_type,
+            "ensemble_fp_types": fp_order,
+            "n_ensemble_members": n_members,
+            "candidate_fp_types": candidate_fp_types,
+            "n_candidates": len(candidate_fp_types),
+            "top_n": top_n,
+            "fp_size": fp_size,
+            "n_trials_per_fp": n_trials,
+            "n_splits": n_splits,
+            "split_strategy": split_strategy,
+            "cv_split_strategy": cv_split_strategy,
+            "n_repeats": n_repeats,
+            "early_stopping_rounds": early_stopping_rounds,
+            "class_weight": class_weight,
+            "n_trainval": len(trainval_idx),
+            "n_test": len(test_idx),
+            "database_source": database_source,
+            "transition": transition,
+            "prop_col": prop_col,
+            "timestamp": datetime.now().isoformat(),
+        },
+    }
+    for name, payload in artifacts.items():
+        with open(run_dir / name, "w") as f:
+            json.dump(payload, f, indent=2)
+
+    logger.info("Artifacts saved to %s", run_dir)
+
+    return {
+        "ensemble_members": ensemble_members,
+        "per_member_metrics": per_member_metrics,
+        "ensemble_metrics": ensemble_metrics,
+        "run_dir": run_dir,
+        "n_trainval": len(trainval_idx),
+        "n_test": len(test_idx),
+    }
