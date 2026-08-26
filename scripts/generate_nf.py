@@ -207,6 +207,9 @@ def cmd_sample(cfg: Dict[str, Any], args: argparse.Namespace) -> None:
         "Generating: %d samples x %d loops (checkpointing every %d)",
         cfg["n_samples"], cfg["n_loops"], cfg["flush_every"],
     )
+    data_dir = Path(cfg["output_dir"]) if cfg["output_dir"] else Path("data")
+    output_path = data_dir / (cfg["output_name"] + ".xlsx")
+
     generated_df = generate_molecules(
         model=vae,
         source_df=f["df"],
@@ -221,21 +224,28 @@ def cmd_sample(cfg: Dict[str, Any], args: argparse.Namespace) -> None:
         col_dim=col_dim,
         atom_decoder=f["atom_decoder"],
         bond_decoder=f["bond_decoder"],
-        data_dir=Path(cfg["output_dir"]) if cfg["output_dir"] else None,
+        data_dir=data_dir,
         flush_every=cfg["flush_every"],
     )
 
+    # generate_molecules checkpoints the raw frame as it goes, so the file on
+    # disk still holds the dummy-atom molecules. Overwrite it with the filtered
+    # set — this file is what feeds scripts/predict_nf.py, and a '*' atom there
+    # produces either an unparseable SMILES or a meaningless fingerprint.
     n_before = len(generated_df)
     generated_df = remove_dummy_atoms(generated_df)
     if n_before > len(generated_df):
         logger.info(
             "Removed %d molecules with dummy atoms", n_before - len(generated_df)
         )
+    generated_df.to_excel(output_path, index=False)
+    logger.info("Wrote %d filtered molecules to %s", len(generated_df), output_path)
 
     print("\n" + "=" * 60)
     print("GENERATION COMPLETE")
     print("=" * 60)
     print(f"\nTotal unique molecules generated: {len(generated_df)}")
+    print(f"Written to: {output_path}")
 
 
 def build_parser() -> argparse.ArgumentParser:

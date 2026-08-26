@@ -289,6 +289,18 @@ def _predict_single_xgboost(
     if not valid_indices:
         return output
 
+    # compute_fingerprints drops a type from the dict entirely when it fails
+    # for every molecule — common for 3D types on strained generated
+    # structures. Return all-NaN so ensemble aggregation can skip this member
+    # rather than the whole prediction dying on a KeyError.
+    if fp_type not in fp_dict:
+        logger.warning(
+            "Fingerprint type '%s' was not produced for any molecule "
+            "(computation failed); predictions for this model will be NaN.",
+            fp_type,
+        )
+        return output
+
     fingerprints = fp_dict[fp_type]
     nan_rows = np.any(np.isnan(fingerprints), axis=1)
     if np.any(nan_rows):
@@ -440,23 +452,32 @@ def predict_ensemble(
                 m_fp_size = getattr(getattr(m, "config", None), "fp_size", fp_size)
                 fp_keys_needed.append((m_fp_type, m_fp_size))
 
-        if fp_keys_needed:
-            unique_types = list(dict.fromkeys(t for t, _ in fp_keys_needed))
-            any_3d = any(t.endswith("_3d") for t in unique_types)
-            max_fp_size = max(s for _, s in fp_keys_needed)
+        # One batched call per distinct bit width. Batching by type alone
+        # would hand every member the widest fingerprint requested, and a
+        # member trained on a narrower one then fails with a feature shape
+        # mismatch. Published ensembles are uniformly 2048 bits, so this
+        # stays a single call for them.
+        sizes_to_types: Dict[int, List[str]] = {}
+        for m_fp_type, m_fp_size in fp_keys_needed:
+            types_for_size = sizes_to_types.setdefault(m_fp_size, [])
+            if m_fp_type not in types_for_size:
+                types_for_size.append(m_fp_type)
 
+        for m_fp_size, types in sizes_to_types.items():
+            any_3d = any(t.endswith("_3d") for t in types)
             logger.info(
-                "Pre-computing %d fingerprint type(s) %s for %d molecules...",
-                len(unique_types), unique_types, len(smiles_list),
+                "Pre-computing %d fingerprint type(s) %s at %d bits "
+                "for %d molecules...",
+                len(types), types, m_fp_size, len(smiles_list),
             )
             fp_dict, valid_mask = compute_fingerprints(
-                smiles_list, fp_types=unique_types, fp_size=max_fp_size,
+                smiles_list, fp_types=types, fp_size=m_fp_size,
                 use_3d=any_3d, return_valid_mask=True, n_jobs=n_jobs,
                 conformer_cache_path=conformer_cache_path,
             )
-            for m_fp_type, m_fp_size in fp_keys_needed:
-                if m_fp_type in fp_dict:
-                    fp_cache[(m_fp_type, m_fp_size)] = (fp_dict, valid_mask)
+            for t in types:
+                if t in fp_dict:
+                    fp_cache[(t, m_fp_size)] = (fp_dict, valid_mask)
 
     all_predictions = []
 
@@ -541,6 +562,7 @@ def predict_molecular_properties(
     fp_size: int = 2048,
     n_jobs: int = 1,
     conformer_cache_path: Optional[Path] = None,
+    smiles_column: str = "SMILES",
 ) -> pd.DataFrame:
     """General function for molecular property prediction.
 
@@ -585,13 +607,22 @@ def predict_molecular_properties(
         Number of parallel jobs for fingerprint computation.
     conformer_cache_path : Path, optional
         Path to a disk-backed conformer cache file for 3D fingerprints.
+    smiles_column : str
+        Name of the SMILES column in *df*, carried through to the output
+        frame. Callers that rename the column (``PredictionPipeline``)
+        must pass it here too.
 
     Returns
     -------
     pd.DataFrame
         DataFrame with predictions.
     """
-    smiles_list = df["SMILES"].tolist()
+    if smiles_column not in df.columns:
+        raise ValueError(
+            f"DataFrame missing '{smiles_column}' column. "
+            f"Available columns: {list(df.columns)}"
+        )
+    smiles_list = df[smiles_column].tolist()
 
     confidence = None
     if isinstance(models, (list, tuple)):
@@ -624,7 +655,7 @@ def predict_molecular_properties(
         )
 
     result_df = pd.DataFrame({
-        "SMILES": smiles_list,
+        smiles_column: smiles_list,
         property_name: predictions.flatten(),
     })
 

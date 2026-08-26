@@ -451,6 +451,19 @@ def run_full_workflow(
             seed=seed, labels=split_labels if stratify_split else None,
         )
     else:
+        # NOTE: ``stratify_split`` gates the scaffold branch above but not this
+        # one — the random test split is always stratified (quantile-binned for
+        # regression), regardless of the flag. The XGBoost workflow does the
+        # opposite and passes labels=None for regression, commented as matching
+        # the published runs, so the two model families do not split alike.
+        #
+        # This asymmetry is deliberate-looking but unverified. Do not "fix" it
+        # by threading the flag through here without first checking which
+        # behaviour reproduces a published split: reference runs record their
+        # test set in test_predictions.json["smiles"], so re-run this split both
+        # ways against a run under NFML_REFERENCE_RUNS and compare set-equality.
+        # test_parity.py replays stored predictions and will not catch a change
+        # here.
         trainval_idx, _, test_idx = random_split(
             data_list, ratios=(train_ratio, 0.0, test_ratio), seed=seed,
             labels=split_labels,
@@ -704,8 +717,13 @@ def run_full_workflow(
 
         test_targets = np.array([float(d.prop) for d in test_data])
         if task_type == "classification":
+            # Pass the mean probability through: without y_prob,
+            # classification_metrics silently omits AUROC and AUPRC, leaving
+            # the headline ensemble result with fewer metrics than each
+            # individual member in per_model_metrics.json.
+            mean_probs = np.mean(all_preds, axis=0).flatten()
             ens_metrics = classification_metrics(
-                test_targets, agg_preds.flatten()
+                test_targets, agg_preds.flatten(), y_prob=mean_probs
             )
         else:
             ens_metrics = regression_metrics(
@@ -729,7 +747,6 @@ def run_full_workflow(
             "smiles": test_smiles,
         }
         if task_type == "classification":
-            mean_probs = np.mean(all_preds, axis=0).flatten()
             test_pred_data["predictions"] = agg_preds.flatten().tolist()
             test_pred_data["probabilities"] = mean_probs.tolist()
             test_pred_data["per_member_predictions"] = (

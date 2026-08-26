@@ -363,6 +363,7 @@ class PredictionPipeline:
                     Path(step_cfg.conformer_cache_path)
                     if step_cfg.conformer_cache_path else None
                 ),
+                smiles_column=smiles_column,
             )
 
             # --- Applicability domain assessment ---

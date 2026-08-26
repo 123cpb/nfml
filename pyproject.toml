@@ -11,10 +11,14 @@ dependencies = [
     "torch>=2.0", "torch-geometric>=2.0", "rdkit", "pandas", "numpy",
     "scikit-learn", "tqdm", "tensorboard", "openpyxl",
     "scikit-fingerprints", "xgboost>=1.7", "joblib", "pyyaml",
+    # Every training run searches hyperparameters, so this is not optional:
+    # run_full_workflow and run_xgboost_ensemble_workflow both go through
+    # nfml/train/optuna.py.
+    "optuna",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "optuna"]
+dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["."]

@@ -1515,12 +1515,12 @@ class TestEnsembleFingerprintCaching:
         assert mock_cf.call_count == 1
 
     def test_heterogeneous_ensemble_computes_per_unique_fp(self):
-        """Models with two distinct fp_types should trigger one batched
-        compute_fingerprints call containing both types."""
+        """Models with two distinct fp_types at the same bit width should
+        trigger one batched compute_fingerprints call containing both."""
         models = [
             _MockXGBoostModel("ecfp", 64),
             _MockXGBoostModel("ecfp", 64),
-            _MockXGBoostModel("maccs", 32),
+            _MockXGBoostModel("maccs", 64),
         ]
 
         with patch(
@@ -1537,6 +1537,36 @@ class TestEnsembleFingerprintCaching:
         assert mock_cf.call_count == 1
         _, kwargs = mock_cf.call_args
         assert set(kwargs["fp_types"]) == {"ecfp", "maccs"}
+
+    def test_mixed_fp_sizes_batch_separately_at_their_own_width(self):
+        """Members trained at different bit widths must each receive a
+        fingerprint of their own width.
+
+        Batching every type into one call at the widest requested size
+        hands the narrower member the wrong feature count, which XGBoost
+        rejects with a shape mismatch.
+        """
+        models = [
+            _MockXGBoostModel("ecfp", 64),
+            _MockXGBoostModel("maccs", 32),
+        ]
+
+        with patch(
+            "nfml.data.fingerprints.compute_fingerprints",
+            side_effect=self._mock_compute,
+        ) as mock_cf:
+            predict_ensemble(
+                models, self.SMILES,
+                device=torch.device("cpu"),
+                task_type="classification",
+            )
+
+        # One batched call per distinct width, each carrying its own types.
+        by_size = {
+            kwargs["fp_size"]: set(kwargs["fp_types"])
+            for _, kwargs in mock_cf.call_args_list
+        }
+        assert by_size == {64: {"ecfp"}, 32: {"maccs"}}
 
     def test_n_jobs_passed_through(self):
         """n_jobs parameter reaches compute_fingerprints."""

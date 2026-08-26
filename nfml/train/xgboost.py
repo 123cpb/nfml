@@ -1391,6 +1391,15 @@ def run_xgboost_ensemble_workflow(
         fp_dict = compute_fingerprints(
             test_smiles, fp_type=fp_type, fp_size=fp_size, use_3d=use_3d,
         )
+        # A 3D type can fail for every test molecule and be dropped from the
+        # dict. That must not throw away a training run that already
+        # succeeded — record the member as unevaluated and carry on.
+        if fp_type not in fp_dict:
+            logger.warning(
+                "Fingerprint '%s' could not be computed for any holdout "
+                "molecule; skipping this member's test metrics.", fp_type,
+            )
+            continue
         test_fp = np.nan_to_num(fp_dict[fp_type], nan=0.0)
         per_member_metrics[fp_type] = evaluate_xgboost_holdout(
             model=member["model"],
