@@ -33,6 +33,8 @@ venv/
 # Notebooks / OS / HPC
 .ipynb_checkpoints/
 .DS_Store
+# WSL writes these alternate-data-stream stubs beside files copied from Windows
+*:Zone.Identifier
 *.out
 *.err
 slurm-*.out
